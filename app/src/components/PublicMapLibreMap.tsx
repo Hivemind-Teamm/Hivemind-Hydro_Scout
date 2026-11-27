@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import * as maplibregl from "maplibre-gl";
 
+import { createMapClusterIndex, mapClusterLayout } from "@/lib/map-clusters";
 import "maplibre-gl/dist/maplibre-gl.css";
 
 interface PublicHydrant {
@@ -15,73 +16,119 @@ interface PublicMapLibreMapProps {
   hydrants?: PublicHydrant[];
 }
 
-const DEFAULT_CENTER: [number, number] = [
-  121.0647,
-  14.6549,
-];
+const DEFAULT_CENTER: [number, number] = [121.0647, 14.6549];
+const clusterLevel = (zoom: number) => Math.round(zoom);
 
-export default function PublicMapLibreMap({
-  hydrants = [],
-}: PublicMapLibreMapProps) {
-  const mapContainerRef =
-    useRef<HTMLDivElement | null>(null);
+function createOutlinedPin() {
+  const element = document.createElement("div");
+  element.setAttribute("aria-label", "Hydrant location");
+  Object.assign(element.style, {
+    width: "30px",
+    height: "38px",
+    backgroundImage: "url('/Hydrant%20Pin%20Gren.png')",
+    backgroundSize: "contain",
+    backgroundRepeat: "no-repeat",
+    backgroundPosition: "center",
+    pointerEvents: "none",
+    // A light edge keeps nearby green pins distinguishable over each other
+    // and over the map, without changing their operational colour.
+    filter: "drop-shadow(1.5px 0 #ffffff) drop-shadow(-1.5px 0 #ffffff) drop-shadow(0 1.5px #ffffff) drop-shadow(0 -1.5px #ffffff) drop-shadow(0 2px 3px rgba(0,0,0,0.45))",
+  });
+  return element;
+}
 
-  const mapRef =
-    useRef<maplibregl.Map | null>(null);
+function createClusterBubble(count: number) {
+  const element = document.createElement("button");
+  element.type = "button";
+  element.setAttribute("aria-label", `${count} hydrant locations. Select to zoom in.`);
+  element.textContent = String(count);
+  Object.assign(element.style, {
+    width: "42px",
+    height: "42px",
+    borderRadius: "9999px",
+    border: "2px solid #ffffff",
+    background: "linear-gradient(135deg, #e0353b, #f97316)",
+    boxShadow: "0 3px 12px rgba(0,0,0,0.42), 0 0 0 2px rgba(224,53,59,0.24)",
+    color: "#ffffff",
+    fontFamily: "Arial, sans-serif",
+    fontWeight: "800",
+    fontSize: "13px",
+    cursor: "pointer",
+    lineHeight: "1",
+  });
+  return element;
+}
 
-  const markersRef =
-    useRef<maplibregl.Marker[]>([]);
+export default function PublicMapLibreMap({ hydrants = [] }: PublicMapLibreMapProps) {
+  const mapContainerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const markersRef = useRef<maplibregl.Marker[]>([]);
+  const hydrantsRef = useRef<PublicHydrant[]>([]);
+  const refreshMarkersRef = useRef<(() => void) | null>(null);
+  const clusterIndexRef = useRef<ReturnType<typeof createMapClusterIndex> | null>(null);
 
   useEffect(() => {
-    if (
-      !mapContainerRef.current ||
-      mapRef.current
-    ) {
-      return;
-    }
+    if (!mapContainerRef.current || mapRef.current) return;
 
-    maplibregl.setWorkerUrl(
-      "/maplibre/maplibre-gl-worker.mjs"
-    );
-
+    maplibregl.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
     const map = new maplibregl.Map({
       container: mapContainerRef.current,
-
-      style:
-        "https://tiles.openfreemap.org/styles/liberty",
-
+      style: "https://tiles.openfreemap.org/styles/liberty",
       center: DEFAULT_CENTER,
       zoom: 12,
-
       attributionControl: {},
     });
 
-    map.addControl(
-      new maplibregl.NavigationControl({
-        showCompass: false,
-        showZoom: true,
-      }),
-      "bottom-right"
-    );
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false, showZoom: true }), "bottom-right");
+    map.on("error", event => console.error("MapLibre error:", event.error));
 
-    map.on("error", (event) => {
-      console.error(
-        "MapLibre error:",
-        event.error
-      );
-    });
+    const refreshMarkers = () => {
+      const index = clusterIndexRef.current;
+      if (!index) return;
 
+      markersRef.current.forEach(marker => marker.remove());
+      markersRef.current = [];
+
+      const layout = mapClusterLayout(index, clusterLevel(map.getZoom()));
+      for (const hydrant of hydrantsRef.current) {
+        if (layout.placement.get(hydrant.id)) continue;
+        markersRef.current.push(
+          new maplibregl.Marker({ element: createOutlinedPin(), anchor: "bottom" })
+            .setLngLat([hydrant.lng, hydrant.lat])
+            .addTo(map),
+        );
+      }
+
+      for (const cluster of layout.clusters) {
+        const bubble = createClusterBubble(cluster.count);
+        bubble.addEventListener("click", event => {
+          event.preventDefault();
+          event.stopPropagation();
+          map.flyTo({
+            center: [cluster.lng, cluster.lat],
+            zoom: Math.min(index.getClusterExpansionZoom(cluster.id), 18),
+            speed: 1.35,
+          });
+        });
+        markersRef.current.push(
+          new maplibregl.Marker({ element: bubble, anchor: "center" })
+            .setLngLat([cluster.lng, cluster.lat])
+            .addTo(map),
+        );
+      }
+    };
+
+    refreshMarkersRef.current = refreshMarkers;
+    map.on("zoomend", refreshMarkers);
+    map.on("moveend", refreshMarkers);
     mapRef.current = map;
 
     return () => {
-      markersRef.current.forEach(
-        (marker) => {
-          marker.remove();
-        }
-      );
-
+      map.off("zoomend", refreshMarkers);
+      map.off("moveend", refreshMarkers);
+      markersRef.current.forEach(marker => marker.remove());
       markersRef.current = [];
-
+      refreshMarkersRef.current = null;
       map.remove();
       mapRef.current = null;
     };
@@ -89,84 +136,15 @@ export default function PublicMapLibreMap({
 
   useEffect(() => {
     const map = mapRef.current;
+    hydrantsRef.current = hydrants;
+    clusterIndexRef.current = hydrants.length > 0 ? createMapClusterIndex(hydrants) : null;
+    refreshMarkersRef.current?.();
 
-    if (!map) {
-      return;
-    }
-
-    markersRef.current.forEach(
-      (marker) => {
-        marker.remove();
-      }
-    );
-
-    markersRef.current = [];
-
-    if (hydrants.length === 0) {
-      return;
-    }
-
-    const bounds =
-      new maplibregl.LngLatBounds();
-
-    hydrants.forEach((hydrant) => {
-      const markerElement =
-        document.createElement("div");
-
-      markerElement.style.width = "34px";
-      markerElement.style.height = "42px";
-
-      markerElement.style.backgroundImage =
-        "url('/Hydrant%20Pin%20Gren.png')";
-
-      markerElement.style.backgroundSize =
-        "contain";
-
-      markerElement.style.backgroundRepeat =
-        "no-repeat";
-
-      markerElement.style.backgroundPosition =
-        "center";
-
-      markerElement.style.pointerEvents =
-        "none";
-
-      const marker =
-        new maplibregl.Marker({
-          element: markerElement,
-          anchor: "bottom",
-        })
-          .setLngLat([
-            hydrant.lng,
-            hydrant.lat,
-          ])
-          .addTo(map);
-
-      markersRef.current.push(marker);
-
-      bounds.extend([
-        hydrant.lng,
-        hydrant.lat,
-      ]);
-    });
-
-    if (!bounds.isEmpty()) {
-      map.fitBounds(bounds, {
-        padding: 70,
-        maxZoom: 16,
-        duration: 800,
-      });
-    }
+    if (!map || hydrants.length === 0) return;
+    const bounds = new maplibregl.LngLatBounds();
+    hydrants.forEach(hydrant => bounds.extend([hydrant.lng, hydrant.lat]));
+    if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: 70, maxZoom: 16, duration: 800 });
   }, [hydrants]);
 
-  return (
-    <div
-      ref={mapContainerRef}
-      className="h-full w-full"
-      style={{
-        height: "100%",
-        width: "100%",
-      }}
-    />
-  );
+  return <div ref={mapContainerRef} className="h-full w-full" />;
 }
