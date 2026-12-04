@@ -63,6 +63,7 @@ import { useSupplyLine } from '@/lib/use-supply-line';
 import { placeView } from '@/lib/place-search';
 import { layoutSupplyLine } from '@/lib/supply-layout';
 
+const FIRST_USE_GUIDE_KEY = 'hydroscout:first-use-guide-v1';
 const OTW_HYDRANT_KEY  = 'hydroscout_otw_hydrant_id';
 const NO_AUTO_CLAIM_TARGETS: Hydrant[] = [];
 const OTW_ROUTE_KEY    = 'hydroscout_otw_route';
@@ -211,6 +212,7 @@ export default function HydroScoutDashboard() {
   // Splash screen — shown until BOTH the map is ready AND hydrant data has loaded
   const [splashDone, setSplashDone] = useState(false);
   const [splashFading, setSplashFading] = useState(false);
+  const [showFirstUseGuide, setShowFirstUseGuide] = useState(false);
   const [mapReady, setMapReady] = useState(false);
   const splashStartedRef = useRef(false);
 
@@ -275,6 +277,16 @@ export default function HydroScoutDashboard() {
     !!activeResponseId &&
     activeResponseIncident?.responseId === activeResponseId &&
     activeResponseIncident.firePinId === fire?.id;
+
+  useEffect(() => {
+    if (!splashDone || localStorage.getItem(FIRST_USE_GUIDE_KEY)) return;
+    setShowFirstUseGuide(true);
+  }, [splashDone]);
+
+  const dismissFirstUseGuide = useCallback(() => {
+    localStorage.setItem(FIRST_USE_GUIDE_KEY, 'seen');
+    setShowFirstUseGuide(false);
+  }, []);
 
   useEffect(() => {
     if (!loading && mapReady && !splashStartedRef.current) {
@@ -1421,6 +1433,22 @@ export default function HydroScoutDashboard() {
         onToggleFirePin={handleToggleFirePinMode}
         onToggleChecking={() => setShowHydrantChecking(true)}
       />
+      {showFirstUseGuide && (
+        <div className="pointer-events-auto absolute inset-0 z-[2600] flex items-end justify-center bg-black/25 p-4 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="first-use-guide-title">
+          <div className="w-full max-w-sm rounded-2xl border border-white/20 bg-white p-5 shadow-2xl dark:bg-neutral-900">
+            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#e0353b]">Hydro-Scout</p>
+            <h2 id="first-use-guide-title" className="mt-1 text-lg font-extrabold text-neutral-900 dark:text-white">Find a hydrant in three steps</h2>
+            <ol className="mt-4 space-y-3 text-sm leading-relaxed text-neutral-600 dark:text-neutral-300">
+              <li><span className="mr-2 font-bold text-[#e0353b]">1.</span>Search a place, barangay, or hydrant ID, or select a pin on the map.</li>
+              <li><span className="mr-2 font-bold text-[#e0353b]">2.</span>Check its status, pressure, and distance. Use <strong>Show more</strong> for supporting details.</li>
+              <li><span className="mr-2 font-bold text-[#e0353b]">3.</span>Use the locate control to compare straight-line and road distance, then route when appropriate.</li>
+            </ol>
+            <p className="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">Confirm hydrant conditions on site before operational use.</p>
+            <button onClick={dismissFirstUseGuide} className="mt-4 w-full rounded-xl bg-[#e0353b] py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#c42d32]">Got it</button>
+          </div>
+        </div>
+      )}
+
       <StationResponseControl fireIncident={fireIncident} firePins={sharedFires.pins} actionContainer={responseActionContainer}
         statusContainer={responseStatusContainer} onViewFireLocation={handleViewFireNotification} />
       {sharedFires.error && <p role="alert" className="pointer-events-auto absolute bottom-24 left-4 right-20 z-[2400] max-w-sm rounded-lg bg-white/95 p-3 text-xs text-red-600 shadow dark:bg-neutral-900">{sharedFires.error}</p>}
@@ -1753,6 +1781,8 @@ export default function HydroScoutDashboard() {
           onRouteDismiss={handleRouteDismiss}
           isOtw={otwHydrant?.id === selectedHydrant?.id}
           routeCalculating={otwHydrant?.id === selectedHydrant?.id && !otwMeta}
+          straightLineDistanceM={userLocation ? haversineM(userLocation.lat, userLocation.lng, selectedHydrant.lat, selectedHydrant.lng) : null}
+          roadDistanceM={otwHydrant?.id === selectedHydrant?.id ? otwMeta?.distanceM ?? null : null}
           scrollRef={panelScrollRef}
           checkingSession={checking.selectedSession}
           check={checking.checks.find(item => item.hydrantId === selectedHydrant.id) ?? null}

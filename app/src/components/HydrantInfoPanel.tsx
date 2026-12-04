@@ -20,6 +20,10 @@ interface HydrantInfoPanelProps {
   isOtw: boolean;
   /** True while the route is toggled on but the directions are still loading. */
   routeCalculating?: boolean;
+  /** Direct GPS distance from the signed-in user to this hydrant. */
+  straightLineDistanceM?: number | null;
+  /** Driving route distance when routing to this hydrant is active. */
+  roadDistanceM?: number | null;
   /** Forwarded to the inner scrollable div — used by the map scroll-mode gesture. */
   scrollRef?: React.RefObject<HTMLDivElement | null>;
   checkingSession?: HydrantCheckingSession | null;
@@ -36,7 +40,7 @@ const PRESSURE_COLOR: Record<string, string> = {
 
 export default function HydrantInfoPanel({
   hydrant, onClose, onOpenFullDetails, onEdit, onReport,
-  onFlyTo, onRoute, onRouteDismiss, isOtw, routeCalculating = false, scrollRef, checkingSession = null, check = null, onRecordCheck,
+  onFlyTo, onRoute, onRouteDismiss, isOtw, routeCalculating = false, straightLineDistanceM = null, roadDistanceM = null, scrollRef, checkingSession = null, check = null, onRecordCheck,
 }: HydrantInfoPanelProps) {
   const { role, accountType, aorBarangays } = useAuth();
   const isMobile = useIsMobile();
@@ -55,6 +59,7 @@ export default function HydrantInfoPanel({
   const canCheck = !!checkingSession && checkingSession.status === 'active' && canEdit && !!onRecordCheck;
   const [checkSaving, setCheckSaving] = useState(false);
   const [checkError, setCheckError] = useState<string | null>(null);
+  const [showMore, setShowMore] = useState(false);
 
   async function recordCheck(status: HydrantCheckStatus) {
     if (!onRecordCheck) return;
@@ -93,6 +98,7 @@ export default function HydrantInfoPanel({
     // Deliberately resync local panel UI state to the newly selected hydrant.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPanelHeight(null);
+    setShowMore(false);
   }, [hydrant.id]);
 
   // Touch devices (mobile + tablet): scroll past the photo so info shows first.
@@ -227,11 +233,35 @@ export default function HydrantInfoPanel({
               <p className="text-[10px] font-semibold uppercase tracking-wide text-neutral-400 dark:text-neutral-500">Pressure</p>
               <p className="text-xs font-bold" style={{ color: PRESSURE_COLOR[hydrant.pressure] ?? '#555' }}>{hydrant.pressure}</p>
             </div>
-            <div className="flex items-center justify-between px-3 py-2.5">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-neutral-400 dark:text-neutral-500">Key</p>
-              <p className="text-xs font-bold text-neutral-700 dark:text-neutral-200">{hydrant.key}</p>
-            </div>
+            {straightLineDistanceM !== null && (
+              <div className="flex items-center justify-between gap-3 px-3 py-2.5">
+                <p className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-neutral-400 dark:text-neutral-500">Distance</p>
+                <p className="text-right text-xs font-bold text-neutral-700 dark:text-neutral-200">
+                  {formatDistance(straightLineDistanceM)} straight-line
+                  {roadDistanceM !== null ? <span className="text-[#e0353b]"> · {formatDistance(roadDistanceM)} by road</span> : isOtw && routeCalculating ? <span className="font-medium text-neutral-400"> · calculating road route…</span> : null}
+                </p>
+              </div>
+            )}
           </div>
+
+          <button
+            type="button"
+            aria-expanded={showMore}
+            onClick={() => setShowMore(value => !value)}
+            className="mb-3 flex w-full items-center justify-between rounded-lg border border-neutral-200 px-3 py-2 text-left text-xs font-bold text-neutral-600 transition-colors hover:bg-neutral-50 dark:border-neutral-600 dark:text-neutral-300 dark:hover:bg-neutral-700"
+          >
+            {showMore ? 'Hide details' : 'Show more'}
+            <span aria-hidden="true" className="text-base leading-none">{showMore ? '−' : '+'}</span>
+          </button>
+
+          {showMore && (
+            <div className="mb-3 overflow-hidden rounded-lg border border-neutral-100 bg-white text-xs dark:border-neutral-600 dark:bg-neutral-800">
+              <DetailRow label="Key" value={hydrant.key} />
+              <DetailRow label="Address" value={hydrant.address} />
+              <DetailRow label="Landmark" value={hydrant.landmark} />
+              <DetailRow label="Last verified" value={verificationAge(hydrant.inspectionDate)} />
+            </div>
+          )}
 
           {checkingSession && (
             <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-900/60 dark:bg-amber-950/20">
@@ -301,6 +331,28 @@ export default function HydrantInfoPanel({
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+function formatDistance(meters: number) {
+  return meters >= 1000 ? (meters / 1000).toFixed(meters >= 10_000 ? 0 : 1) + ' km' : Math.round(meters) + ' m';
+}
+
+function verificationAge(value: string) {
+  const verified = new Date(value + 'T00:00:00');
+  if (!value || Number.isNaN(verified.getTime())) return 'No verification date recorded';
+  const days = Math.max(0, Math.floor((Date.now() - verified.getTime()) / 86_400_000));
+  if (days === 0) return 'Verified today';
+  if (days === 1) return 'Verified 1 day ago';
+  return 'Verified ' + days + ' days ago';
+}
+
+function DetailRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-start justify-between gap-4 border-b border-neutral-100 px-3 py-2.5 last:border-b-0 dark:border-neutral-700">
+      <p className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-neutral-400 dark:text-neutral-500">{label}</p>
+      <p className="text-right text-xs font-semibold text-neutral-700 dark:text-neutral-200">{value || '—'}</p>
     </div>
   );
 }
