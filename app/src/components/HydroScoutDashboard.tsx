@@ -10,6 +10,7 @@ import DashboardOverlay from './DashboardOverlay';
 import type { SearchPlaceSelection } from './MapSearchBar';
 import type { SearchPin } from './SearchPinMarker';
 import HydrantInfoPanel from './HydrantInfoPanel';
+import FirstUseTour, { type FirstUseTourStep } from './FirstUseTour';
 import FullDetailsPanel from './FullDetailsPanel';
 import EditStatusPanel from './EditStatusPanel';
 import DamageReportModal from './DamageReportModal';
@@ -63,7 +64,7 @@ import { useSupplyLine } from '@/lib/use-supply-line';
 import { placeView } from '@/lib/place-search';
 import { layoutSupplyLine } from '@/lib/supply-layout';
 
-const FIRST_USE_GUIDE_KEY = 'hydroscout:first-use-guide-v1';
+const FIRST_USE_GUIDE_KEY = 'hydroscout:first-use-guide-v2';
 const OTW_HYDRANT_KEY  = 'hydroscout_otw_hydrant_id';
 const NO_AUTO_CLAIM_TARGETS: Hydrant[] = [];
 const OTW_ROUTE_KEY    = 'hydroscout_otw_route';
@@ -212,11 +213,12 @@ export default function HydroScoutDashboard() {
   // Splash screen — shown until BOTH the map is ready AND hydrant data has loaded
   const [splashDone, setSplashDone] = useState(false);
   const [splashFading, setSplashFading] = useState(false);
-  const [showFirstUseGuide, setShowFirstUseGuide] = useState(false);
+  const [showFirstUsePrompt, setShowFirstUsePrompt] = useState(false);
+  const [showGuidedTour, setShowGuidedTour] = useState(false);
   const [mapReady, setMapReady] = useState(false);
   const splashStartedRef = useRef(false);
 
-  const { user, role, stationId, aorBarangays, canUseDeviceLocation, activeResponseId } = useAuth();
+  const { user, role, accountType, stationId, aorBarangays, canUseDeviceLocation, activeResponseId } = useAuth();
   const sharedFires = useSharedFirePins();
   const { create: createSharedFirePin, move: moveSharedFirePin } = sharedFires;
   const fireIncident = sharedFires.pins.find(pin => pin.id === selectedFireId) ?? null;
@@ -278,14 +280,41 @@ export default function HydroScoutDashboard() {
     activeResponseIncident?.responseId === activeResponseId &&
     activeResponseIncident.firePinId === fire?.id;
 
-  useEffect(() => {
-    if (!splashDone || localStorage.getItem(FIRST_USE_GUIDE_KEY)) return;
-    setShowFirstUseGuide(true);
-  }, [splashDone]);
+  const tourSteps = useMemo<FirstUseTourStep[]>(() => {
+    const steps: FirstUseTourStep[] = [
+      { selector: '[data-guide-target="search"]', title: 'Find a hydrant', description: 'Search a place, barangay, or hydrant ID. You can also select any hydrant pin on the map.' },
+      { selector: '[data-guide-target="filters"]', title: 'Filter the map', description: 'Use these status filters to focus on operational, reduced-pressure, out-of-service, or temporarily unavailable hydrants.' },
+    ];
+    if (role === 'head') {
+      steps.push({ selector: '[data-guide-target="station-activity"]', title: 'Monitor station activity', description: 'Open Station Activity to review login requests, fire updates, and other notices for your station.' });
+    }
+    if (accountType === 'station' || role === 'authorized' || role === 'head') {
+      steps.push({ selector: '[data-guide-target="controls"]', title: 'Use responder tools', description: 'Use these controls to locate yourself, find the nearest hydrant, record checks, report issues, and start permitted field actions.' });
+    } else {
+      steps.push({ selector: '[data-guide-target="controls"]', title: 'Use map controls', description: 'Use these controls to locate yourself, find the nearest hydrant, change the map view, and zoom.' });
+    }
+    steps.push({ selector: '[data-guide-target="map"]', title: 'Inspect before acting', description: 'Select a hydrant to review its status and details. Enable location when needed, then confirm field conditions on site before operational use.' });
+    return steps;
+  }, [accountType, role]);
 
-  const dismissFirstUseGuide = useCallback(() => {
-    localStorage.setItem(FIRST_USE_GUIDE_KEY, 'seen');
-    setShowFirstUseGuide(false);
+  useEffect(() => {
+    if (!splashDone || role === null || role === 'admin' || localStorage.getItem(FIRST_USE_GUIDE_KEY)) return;
+    setShowFirstUsePrompt(true);
+  }, [role, splashDone]);
+
+  const declineFirstUseGuide = useCallback(() => {
+    localStorage.setItem(FIRST_USE_GUIDE_KEY, 'declined');
+    setShowFirstUsePrompt(false);
+  }, []);
+
+  const startFirstUseGuide = useCallback(() => {
+    setShowFirstUsePrompt(false);
+    setShowGuidedTour(true);
+  }, []);
+
+  const finishFirstUseGuide = useCallback(() => {
+    localStorage.setItem(FIRST_USE_GUIDE_KEY, 'completed');
+    setShowGuidedTour(false);
   }, []);
 
   useEffect(() => {
@@ -1310,6 +1339,7 @@ export default function HydroScoutDashboard() {
 
       {/* Map wrapper — detects 2-second touch hold to activate panel scroll mode */}
       <div
+        data-guide-target="map"
         className="absolute inset-0"
         onPointerDown={handleMapPointerDown}
         style={{ touchAction: mapScrollMode ? 'none' : undefined }}
@@ -1433,21 +1463,17 @@ export default function HydroScoutDashboard() {
         onToggleFirePin={handleToggleFirePinMode}
         onToggleChecking={() => setShowHydrantChecking(true)}
       />
-      {showFirstUseGuide && (
-        <div className="pointer-events-auto absolute inset-0 z-[2600] flex items-end justify-center bg-black/25 p-4 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="first-use-guide-title">
-          <div className="w-full max-w-sm rounded-2xl border border-white/20 bg-white p-5 shadow-2xl dark:bg-neutral-900">
-            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#e0353b]">Hydro-Scout</p>
-            <h2 id="first-use-guide-title" className="mt-1 text-lg font-extrabold text-neutral-900 dark:text-white">Find a hydrant in three steps</h2>
-            <ol className="mt-4 space-y-3 text-sm leading-relaxed text-neutral-600 dark:text-neutral-300">
-              <li><span className="mr-2 font-bold text-[#e0353b]">1.</span>Search a place, barangay, or hydrant ID, or select a pin on the map.</li>
-              <li><span className="mr-2 font-bold text-[#e0353b]">2.</span>Check its status, pressure, and distance. Use <strong>Show more</strong> for supporting details.</li>
-              <li><span className="mr-2 font-bold text-[#e0353b]">3.</span>Use the locate control to compare straight-line and road distance, then route when appropriate.</li>
-            </ol>
-            <p className="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">Confirm hydrant conditions on site before operational use.</p>
-            <button onClick={dismissFirstUseGuide} className="mt-4 w-full rounded-xl bg-[#e0353b] py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#c42d32]">Got it</button>
+      {showFirstUsePrompt && (
+        <section className="pointer-events-auto absolute left-1/2 z-[2550] w-[min(25rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-xl border border-white/25 bg-white/95 p-3 shadow-xl backdrop-blur dark:bg-neutral-900/95" style={isMobile ? { top: 'calc(12rem + env(safe-area-inset-top, 0px))' } : { top: '5rem' }} aria-label="First-time user guide">
+          <p className="text-sm font-extrabold text-neutral-900 dark:text-white">First time using Hydro-Scout?</p>
+          <p className="mt-1 text-xs leading-relaxed text-neutral-600 dark:text-neutral-300">Take a short guide tailored to your account controls.</p>
+          <div className="mt-3 flex justify-end gap-2">
+            <button type="button" onClick={declineFirstUseGuide} className="rounded-lg px-3 py-1.5 text-xs font-bold text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800">No, thanks</button>
+            <button type="button" onClick={startFirstUseGuide} className="rounded-lg bg-[#e0353b] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#c42d32]">Yes, show me</button>
           </div>
-        </div>
+        </section>
       )}
+      {showGuidedTour && <FirstUseTour steps={tourSteps} onComplete={finishFirstUseGuide} />}
 
       <StationResponseControl fireIncident={fireIncident} firePins={sharedFires.pins} actionContainer={responseActionContainer}
         statusContainer={responseStatusContainer} onViewFireLocation={handleViewFireNotification} />

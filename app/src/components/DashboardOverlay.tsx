@@ -208,7 +208,7 @@ function DashboardOverlay({
                 <button
                   type="button"
                   onClick={() => window.dispatchEvent(new Event('hydroscout:toggle-station-activity'))}
-                  aria-label="Station activity"
+                  data-guide-target="station-activity" aria-label="Station activity"
                   title="Station activity"
                   className="relative flex h-9 w-9 items-center justify-center rounded-lg text-white transition-colors hover:bg-white/10 active:scale-90"
                 >
@@ -232,7 +232,7 @@ function DashboardOverlay({
             don't fit), then a full-width search bar under them. Stays just below
             the header; MOBILE_TOP_CONTROLS_BOTTOM in mapConfig is where it ends. */}
         <div className="pointer-events-auto absolute inset-x-0 z-[1100] flex flex-col gap-2.5 px-2 pt-2.5" style={{ top: 'calc(3.75rem + env(safe-area-inset-top, 0px))' }}>
-          <div className="overflow-x-auto rounded-lg [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div data-guide-target="filters" className="overflow-x-auto rounded-lg [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <div className="flex w-max min-w-full">
               {STATUS_ORDER.map((status) => {
                 const meta = STATUS_META[status];
@@ -254,7 +254,7 @@ function DashboardOverlay({
               })}
             </div>
           </div>
-          <MapSearchBar {...searchBarProps} mobile />
+          <div data-guide-target="search"><MapSearchBar {...searchBarProps} mobile /></div>
         </div>
 
         {/* OTW hazard panel — bottom-left above nearest hydrant button, mobile only */}
@@ -304,10 +304,10 @@ function DashboardOverlay({
                 </div>
               </>
             )}
-            <button type="button" aria-label="Open map controls" aria-expanded={mobileControlsOpen} onClick={() => setMobileControlsOpen((open) => !open)} className={`mobile-controls-ring pointer-events-auto absolute bottom-3 left-3 z-[1100] h-11 w-11 rounded-full shadow-[0_0_16px_rgba(224,53,59,0.6)] ${mobileControlsOpen ? 'mobile-controls-ring-opening' : ''}`} />
+            <button type="button" aria-label="Open map controls" aria-expanded={mobileControlsOpen} onClick={() => setMobileControlsOpen((open) => !open)} data-guide-target="controls" className={`mobile-controls-ring pointer-events-auto absolute bottom-3 left-3 z-[1100] h-11 w-11 rounded-full shadow-[0_0_16px_rgba(224,53,59,0.6)] ${mobileControlsOpen ? 'mobile-controls-ring-opening' : ''}`} />
           </>
         ) : (
-          <div className="pointer-events-auto absolute bottom-12 right-4 z-[1000] flex flex-col items-end gap-3">
+          <div data-guide-target="controls" className="pointer-events-auto absolute bottom-12 right-4 z-[1000] flex flex-col items-end gap-3">
             {mobileActionControls}
           </div>
         )}
@@ -553,6 +553,7 @@ function DashboardOverlay({
                 <button
                   type="button"
                   onClick={() => window.dispatchEvent(new Event('hydroscout:toggle-station-activity'))}
+                  data-guide-target="station-activity"
                   aria-label="Station activity"
                   title="Station activity"
                   className="relative flex h-10 w-10 items-center justify-center rounded-lg text-white transition-colors hover:bg-white/10 active:scale-90"
@@ -584,9 +585,9 @@ function DashboardOverlay({
 
       {/* ---------- Search + status filter pills ---------- */}
       <div className="pointer-events-auto absolute left-4 top-[4.75rem] z-[1100] flex flex-wrap items-center gap-2">
-        <MapSearchBar {...searchBarProps} />
+        <div data-guide-target="search"><MapSearchBar {...searchBarProps} /></div>
 
-        <div className="flex overflow-hidden rounded-lg shadow-[0_4px_16px_rgba(0,0,0,0.35)]">
+        <div data-guide-target="filters" className="flex overflow-hidden rounded-lg shadow-[0_4px_16px_rgba(0,0,0,0.35)]">
           {STATUS_ORDER.map((status) => {
             const meta = STATUS_META[status];
             const active = activeStatuses.has(status);
@@ -626,7 +627,7 @@ function DashboardOverlay({
       </div>
 
       {/* Vertical toolbar — layers, reports, dashboard, then add hydrant at bottom */}
-      <div className="pointer-events-auto absolute left-4 top-[14.875rem] z-[1000] flex flex-col gap-3">
+      <div data-guide-target="controls" className="pointer-events-auto absolute left-4 top-[14.875rem] z-[1000] flex flex-col gap-3">
         <ToolButton
           label={provider === 'mapbox' ? 'Switch to MapLibre map' : 'Switch to Mapbox'}
           onClick={onToggleProvider}
