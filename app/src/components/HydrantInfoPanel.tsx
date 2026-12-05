@@ -85,6 +85,9 @@ export default function HydrantInfoPanel({
 
   // Touch devices (mobile + tablet) get inner scroll; desktop mouse does not
   const hasInnerScroll = isTouchDevice;
+  // Expanded supporting details must never push primary actions below the panel.
+  // Desktop normally resizes instead of scrolling, but scrolls for this expanded view.
+  const contentScrollable = hasInnerScroll || showMore;
 
   const panelRef  = useRef<HTMLDivElement>(null);
   const photoRef  = useRef<HTMLImageElement>(null);
@@ -209,7 +212,7 @@ export default function HydrantInfoPanel({
       */}
       <div
         ref={scrollRef as React.RefObject<HTMLDivElement>}
-        className={`flex-1 min-h-0 ${hasInnerScroll ? 'overflow-y-auto overscroll-contain' : 'overflow-hidden'}`}
+        className={`flex-1 min-h-0 ${contentScrollable ? 'overflow-y-auto overscroll-contain' : 'overflow-hidden'}`}
       >
         {hydrant.photos.length > 0 && (
           // eslint-disable-next-line @next/next/no-img-element
