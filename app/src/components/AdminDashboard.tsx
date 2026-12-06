@@ -377,11 +377,71 @@ function StationsCard({
 
 function StationSessionsCard() {
   const [sessions, setSessions] = useState<{ uid: string; stationId: string; stationName: string; email: string; active: boolean }[]>([]);
-  const [error, setError] = useState<string | null>(null); const [busy, setBusy] = useState<string | null>(null);
-  const load = async () => { const res = await fetch('/api/admin/station-sessions', { credentials: 'same-origin', cache: 'no-store' }); const data = await res.json().catch(() => ({})); if (!res.ok) throw new Error(data.error || 'Could not load station sessions.'); setSessions(data.sessions ?? []); };
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const load = async () => {
+    const res = await fetch('/api/admin/station-sessions', { credentials: 'same-origin', cache: 'no-store' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Could not load station sessions.');
+    setSessions(data.sessions ?? []);
+  };
+
   useEffect(() => { void load().catch(err => setError(err.message)); }, []);
-  const forceLogout = async (session: typeof sessions[number]) => { if (!confirm(`Force sign out ${session.stationName}?`)) return; setBusy(session.uid); setError(null); try { const res = await fetch('/api/admin/station-sessions', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uid: session.uid }) }); const data = await res.json().catch(() => ({})); if (!res.ok) throw new Error(data.error || 'Could not force sign out.'); await load(); } catch (err) { setError(err instanceof Error ? err.message : 'Could not force sign out.'); } finally { setBusy(null); } };
-  return <section className="mt-5 rounded-xl border border-neutral-200 bg-white p-4 shadow-sm dark:border-neutral-800 dark:bg-neutral-900"><h2 className="text-base font-extrabold text-neutral-800 dark:text-neutral-100">Station account sessions</h2><p className="mt-1 text-xs text-neutral-500">Temporary admin control. Active sessions can be forced to sign in again. Device location is not recorded for station accounts.</p>{error && <p role="alert" className="mt-3 text-xs text-red-600">{error}</p>}<div className="mt-3 divide-y rounded-lg border dark:border-neutral-800">{sessions.map(session => <div key={session.uid} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm"><div><b>{session.stationName}</b><p className="text-xs text-neutral-500">{session.stationId} · {session.email || 'Station account'}</p><p className={session.active ? 'text-xs font-semibold text-emerald-600' : 'text-xs text-neutral-400'}>{session.active ? 'Logged in' : 'Not logged in'}</p></div>{session.active && <button disabled={busy === session.uid} onClick={() => void forceLogout(session)} className="rounded-lg bg-[#e0353b] px-3 py-2 text-xs font-bold text-white disabled:opacity-60">{busy === session.uid ? 'Signing out…' : 'Force logout'}</button>}</div>)}{!sessions.length && <p className="p-3 text-xs text-neutral-500">No station accounts found.</p>}</div></section>;
+
+  const forceLogout = async (session: typeof sessions[number]) => {
+    if (!confirm(`Force sign out ${session.stationName}?`)) return;
+    setBusy(session.uid);
+    setError(null);
+    try {
+      const res = await fetch('/api/admin/station-sessions', {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uid: session.uid }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not force sign out.');
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not force sign out.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <section className="mt-5 rounded-xl border border-neutral-200 bg-white p-4 shadow-sm dark:border-neutral-800 dark:bg-neutral-900 md:p-5">
+      <div>
+        <h2 className="flex items-center gap-2 text-base font-extrabold text-neutral-800 dark:text-neutral-100">
+          Station Account Sessions
+          <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-neutral-500 dark:bg-neutral-800">{sessions.length}</span>
+        </h2>
+        <p className="mt-1 text-xs text-neutral-500">Review station sign-ins and end an active session when needed.</p>
+      </div>
+      {error && <p role="alert" className="mt-3 text-xs text-red-600">{error}</p>}
+      <div className="mt-4 overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-800">
+        <div className="hidden grid-cols-[minmax(0,1fr)_minmax(12rem,0.7fr)] gap-4 bg-neutral-50 px-3 py-2 text-[10px] font-bold uppercase tracking-wide text-neutral-400 dark:bg-neutral-800/50 dark:text-neutral-500 sm:grid">
+          <span>Station</span><span>Session</span>
+        </div>
+        <div className="max-h-80 divide-y divide-neutral-100 overflow-y-auto dark:divide-neutral-800">
+          {sessions.map(session => (
+            <div key={session.uid} className="grid items-center gap-2 px-3 py-3 text-sm hover:bg-neutral-50/70 dark:hover:bg-neutral-800/30 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,0.7fr)] sm:gap-4">
+              <div className="min-w-0">
+                <p className="break-words font-semibold text-neutral-800 dark:text-neutral-100">{session.stationName}</p>
+                <p className="mt-0.5 text-[10px] text-neutral-400">{session.email || 'Station account'}</p>
+                <code className="mt-1 inline-block rounded-md bg-neutral-100 px-2 py-1 font-mono text-[10px] font-semibold text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">{session.stationId}</code>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={`rounded-full px-2 py-1 text-[10px] font-bold ${session.active ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-neutral-100 text-neutral-500 dark:bg-neutral-800'}`}>
+                  {session.active ? 'Logged in' : 'Not logged in'}
+                </span>
+                {session.active && <button disabled={busy === session.uid} onClick={() => void forceLogout(session)} className="rounded-lg bg-[#e0353b] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-60">{busy === session.uid ? 'Signing out…' : 'Force logout'}</button>}
+              </div>
+            </div>
+          ))}
+          {!sessions.length && <p className="p-3 text-xs text-neutral-500">No station accounts found.</p>}
+        </div>
+      </div>
+    </section>
+  );
 }
 
 /* �?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�? Manage Users card �?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�? */
