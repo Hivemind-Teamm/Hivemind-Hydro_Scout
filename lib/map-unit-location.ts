@@ -3,6 +3,7 @@ export interface MapUnitLocation {
   stationId: string;
   incidentId?: string;
   stationName?: string;
+  crewName?: string;
   deviceId?: string;
   lat: number;
   lng: number;
@@ -21,6 +22,7 @@ export function mapUnitLocation(id: string, data: Record<string, unknown>): MapU
   if (typeof data.stationId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(data.stationId)
     || (!responderReport && !legacyReport)
     || (responderReport && (typeof data.stationName !== 'string' || data.stationName.length < 1 || data.stationName.length > 120))
+    || (data.crewName !== undefined && (typeof data.crewName !== 'string' || data.crewName.length < 1 || data.crewName.length > 80))
     || typeof data.lat !== 'number' || !Number.isFinite(data.lat) || Math.abs(data.lat) > 90
     || typeof data.lng !== 'number' || !Number.isFinite(data.lng) || Math.abs(data.lng) > 180
     || typeof data.accuracy !== 'number' || !Number.isFinite(data.accuracy)
@@ -28,6 +30,7 @@ export function mapUnitLocation(id: string, data: Record<string, unknown>): MapU
   const timestamp = data.updatedAt as { toMillis?: () => number } | undefined;
   const milliseconds = typeof timestamp?.toMillis === 'function' ? timestamp.toMillis() : null;
   return { id, stationId: data.stationId, ...(typeof data.stationName === 'string' ? { stationName: data.stationName } : {}),
+    ...(typeof data.crewName === 'string' ? { crewName: data.crewName } : {}),
     ...(typeof data.deviceId === 'string' ? { deviceId: data.deviceId } : {}), lat: data.lat, lng: data.lng, accuracy: data.accuracy,
     updatedAt: milliseconds !== null && Number.isFinite(milliseconds) ? milliseconds : null };
 }

@@ -35,6 +35,8 @@ export type ResponseSharingTarget = {
   responseId: string;
   stationId: string;
   stationName: string;
+  /** Server-authoritative crew membership for this response, if joined. */
+  crewName?: string | null;
   fireLat: number;
   fireLng: number;
 };
@@ -53,6 +55,8 @@ const primedDelays = new Map<string, number>();
 // Coordinate pending writes with consent-withdrawal cleanup.
 const inFlightResponseWrites = new Map<string, Promise<void>>();
 const pendingResponseCleanups = new Map<string, Promise<void>>();
+/** Last crew label successfully published for each visible response marker. */
+const publishedCrewNames = new Map<string, string | null>();
 
 function setVisibility(next: ResponseVisibility | null) {
   if (current === next) return;
@@ -88,6 +92,7 @@ export function primeResponseSharing(responseId: string, state: ResponseSharingS
 export function forgetResponseSharing(responseId: string) {
   sharingStates.delete(responseId);
   primedDelays.delete(responseId);
+  publishedCrewNames.delete(responseId);
   if (current?.responseId === responseId) setVisibility(null);
 }
 
@@ -103,11 +108,12 @@ export function readResponsePosition(): Promise<GeolocationPosition> {
 }
 
 /** Public marker document for a response, in the shape firestore.rules accepts. */
-export function responseMarker(target: Pick<ResponseSharingTarget, 'responseId' | 'stationId' | 'stationName'>, coords: GeolocationCoordinates) {
+export function responseMarker(target: Pick<ResponseSharingTarget, 'responseId' | 'stationId' | 'stationName' | 'crewName'>, coords: GeolocationCoordinates) {
   return {
     responseId: target.responseId,
     stationId: target.stationId,
     stationName: target.stationName,
+    ...(target.crewName ? { crewName: target.crewName } : {}),
     public: true,
     lat: coords.latitude,
     lng: coords.longitude,
@@ -122,6 +128,7 @@ export function useResponseLocationSharing(target: ResponseSharingTarget | null,
   const responseId = target?.responseId ?? null;
   const stationId = target?.stationId ?? null;
   const stationName = target?.stationName ?? null;
+  const crewName = target?.crewName?.trim() || null;
   const fireLat = target?.fireLat ?? null;
   const fireLng = target?.fireLng ?? null;
   const fireRef = useRef<{ lat: number; lng: number } | null>(null);
@@ -278,8 +285,17 @@ export function useResponseLocationSharing(target: ResponseSharingTarget | null,
             return;
           }
           const batch = writeBatch(db);
-          if (plan.publish) batch.set(marker, responseMarker({ responseId, stationId, stationName }, position.coords));
-          if (plan.remove) batch.delete(marker);
+          // A crew join may happen after the marker was already visible. Make
+          // its next GPS check refresh the label even when the location did
+          // not otherwise need republishing.
+          const crewLabelChanged = plan.next.published === true && publishedCrewNames.get(responseId) !== crewName;
+          if (plan.publish || crewLabelChanged) {
+            batch.set(marker, responseMarker({ responseId, stationId, stationName, crewName }, position.coords));
+          }
+          if (plan.remove) {
+            batch.delete(marker);
+            publishedCrewNames.delete(responseId);
+          }
           if (plan.heartbeat) batch.update(doc(db, 'stationResponses', responseId), { lastLocationAt: serverTimestamp() });
 
           if (stopped) return;
@@ -290,6 +306,7 @@ export function useResponseLocationSharing(target: ResponseSharingTarget | null,
 
           try {
             await write;
+            if (plan.publish || crewLabelChanged) publishedCrewNames.set(responseId, crewName);
           } finally {
             if (inFlightResponseWrites.get(responseId) === write) {
               inFlightResponseWrites.delete(responseId);
@@ -346,5 +363,5 @@ export function useResponseLocationSharing(target: ResponseSharingTarget | null,
       window.removeEventListener('focus', resume);
       window.removeEventListener('online', resume);
     };
-  }, [responseId, stationId, stationName, enabled]);
+  }, [responseId, stationId, stationName, crewName, enabled]);
 }

@@ -8,13 +8,14 @@ export default function StationUnitIcon({ location, selected = false, onSelect, 
   crosshair?: boolean;
 }) {
   const stationName = location.stationName ?? location.stationId;
+  const label = location.crewName ? `${location.crewName}: ${stationName}` : stationName;
   const locationStatus = location.isStale ? 'Stale location' : 'Active response';
   return (
     <div
       onClick={event => event.stopPropagation()}
       style={{ position: 'relative', width: 36, height: 42 }}>
-      <button type="button" onClick={onSelect} aria-label={`Show ${locationStatus.toLowerCase()} for station ${stationName}`}
-        title={`${locationStatus} · ${stationName}`}
+      <button type="button" onClick={onSelect} aria-label={`Show ${locationStatus.toLowerCase()} for station ${label}`}
+        title={`${locationStatus} · ${label}`}
         aria-expanded={selected} className="block rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-400"
         style={{ cursor: crosshair ? 'crosshair' : 'pointer', position: 'relative' }}>
       {selected && <span style={{ position: 'absolute', inset: -5, borderRadius: '50%', border: '2px solid #FED42E', animation: 'route-ring-pulse 2s ease-out infinite', pointerEvents: 'none' }} />}
@@ -25,7 +26,7 @@ export default function StationUnitIcon({ location, selected = false, onSelect, 
         </span>
       )}
       <span className={`pointer-events-none absolute left-1/2 top-full -translate-x-1/2 whitespace-nowrap rounded px-1 text-[10px] font-semibold shadow ${location.isStale ? 'bg-amber-100 text-amber-900' : 'bg-white/95 text-neutral-800'}`}>
-        {location.isStale ? `Stale · ${stationName}` : stationName}
+        {location.isStale ? `Stale · ${label}` : label}
       </span>
       </button>
     </div>

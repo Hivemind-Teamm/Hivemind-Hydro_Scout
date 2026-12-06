@@ -710,6 +710,7 @@ service cloud.firestore {
           'responseId',
           'stationId',
           'stationName',
+          'crewName',
           'lat',
           'lng',
           'accuracy',
@@ -720,6 +721,8 @@ service cloud.firestore {
         && data.stationId.matches('^[A-Za-z0-9_-]+$')
         && data.stationName is string && data.stationName.size() > 0 && data.stationName.size() <= 120
         && data.stationName == getAfter(/databases/$(database)/documents/stationResponses/$(responseId)).data.stationName
+        && (!('crewName' in data) || (data.crewName is string && data.crewName.size() > 0 && data.crewName.size() <= 80
+          && data.crewName == getAfter(/databases/$(database)/documents/stationResponses/$(responseId)).data.get('crewName', null)))
         && getAfter(/databases/$(database)/documents/stationResponses/$(responseId)).data.uid == request.auth.uid
         && getAfter(/databases/$(database)/documents/stationResponses/$(responseId)).data.status == 'active'
         && getAfter(/databases/$(database)/documents/stationResponses/$(responseId)).data.stationId == data.stationId
@@ -767,6 +770,7 @@ service cloud.firestore {
           'responseId',
           'stationId',
           'stationName',
+          'crewName',
           'public',
           'lat',
           'lng',
@@ -778,6 +782,8 @@ service cloud.firestore {
         && data.stationId.size() <= 128 && data.stationId.matches('^[A-Za-z0-9_-]+$')
         && data.stationName is string && data.stationName.size() > 0 && data.stationName.size() <= 120
         && data.stationName == response.stationName
+        && (!('crewName' in data) || (data.crewName is string && data.crewName.size() > 0 && data.crewName.size() <= 80
+          && data.crewName == response.get('crewName', null)))
         && data.public == true
         && response.uid == request.auth.uid
         && response.status == 'active'

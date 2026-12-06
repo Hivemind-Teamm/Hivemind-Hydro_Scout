@@ -108,7 +108,21 @@ export async function POST(req: NextRequest) {
       const existing = await account.db.collection('crewAssignments').where('recipientUid', '==', account.uid).get();
       if (existing.docs.some(item => item.data().responseId === response.id)) return reply({ error: 'You have already joined a crew for this response.' }, 409);
       const data = crew.data()!;
-      await account.db.doc(`crewAssignments/${crypto.randomUUID()}`).set({ crewId, crewName: data.crewName, stationId, responseId: response.id, recipientUid: account.uid, recipientName: clean(account.profile.displayName, 120) || 'Responder', status: 'joined', joinedAt: FieldValue.serverTimestamp() });
+      // The response is the server-authoritative source for the public map
+      // label. Browsers can therefore only publish the crew they joined.
+      const batch = account.db.batch();
+      batch.set(account.db.doc(`crewAssignments/${crypto.randomUUID()}`), {
+        crewId,
+        crewName: data.crewName,
+        stationId,
+        responseId: response.id,
+        recipientUid: account.uid,
+        recipientName: clean(account.profile.displayName, 120) || 'Responder',
+        status: 'joined',
+        joinedAt: FieldValue.serverTimestamp(),
+      });
+      batch.update(response.ref, { crewId, crewName: data.crewName });
+      await batch.commit();
       return reply({ ok: true }, 201);
     }
     return reply({ error: 'Invalid request.' }, 400);

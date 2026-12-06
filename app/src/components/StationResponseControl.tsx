@@ -40,6 +40,7 @@ type ResponseRecord = {
   uid: string;
   displayName: string;
   stationId: string;
+  crewName?: string | null;
   status: 'active' | 'ended';
   startedAt?: { toDate?: () => Date } | null;
   endedAt?: { toDate?: () => Date } | null;
@@ -182,6 +183,7 @@ export default function StationResponseControl({ fireIncident, firePins, actionC
         responseId: activeResponse.id,
         stationId: activeResponseStationId,
         stationName: activeStationName,
+        crewName: activeResponse.crewName,
         fireLat: responseFireLat,
         fireLng: responseFireLng,
       }
