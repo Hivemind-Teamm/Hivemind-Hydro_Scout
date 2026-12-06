@@ -198,6 +198,8 @@ function DashboardOverlay({
               <span className="truncate text-lg font-extrabold tracking-tight text-white">Hydro-<span className="text-[#e0353b]">Scout</span></span>
             </div>
             <div className="flex shrink-0 items-center gap-2">
+              {accountType === 'station' && <button type="button" onClick={() => window.dispatchEvent(new Event('hydroscout:toggle-crew-assignments'))}
+                aria-label="Crew assignments" title="Crew assignments" className="flex h-9 w-9 items-center justify-center rounded-lg text-white hover:bg-white/10 active:scale-90"><FiUsers size={17} /></button>}
               {canViewStationMembers && <button type="button" onClick={() => window.dispatchEvent(new Event('hydroscout:toggle-station-roster'))}
                 aria-label="Station members" title="Station members" className="flex h-9 w-9 items-center justify-center rounded-lg text-white hover:bg-white/10 active:scale-90"><FiUsers size={17} /></button>}
               {canApproveStationMembers && (
@@ -540,6 +542,10 @@ function DashboardOverlay({
             {canViewStationMembers && <div className="flex items-center border-l border-white/15 px-2">
               <button type="button" onClick={() => window.dispatchEvent(new Event('hydroscout:toggle-station-roster'))}
                 aria-label="Station members" title="Station members" className="flex h-10 w-10 items-center justify-center rounded-lg text-white hover:bg-white/10 active:scale-90"><FiUsers size={18} /></button>
+            </div>}
+            {accountType === 'station' && <div className="flex items-center border-l border-white/15 px-2">
+              <button type="button" onClick={() => window.dispatchEvent(new Event('hydroscout:toggle-crew-assignments'))}
+                aria-label="Crew assignments" title="Crew assignments" className="flex h-10 w-10 items-center justify-center rounded-lg text-white hover:bg-white/10 active:scale-90"><FiUsers size={18} /></button>
             </div>}
             {canApproveStationMembers && (
               <div className="flex items-center border-l border-white/15 px-3">

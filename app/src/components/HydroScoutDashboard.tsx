@@ -22,6 +22,7 @@ import NearestHydrantPanel from './NearestHydrantPanel';
 import FireResponsePanel from './FireResponsePanel';
 import StationResponseControl from './StationResponseControl';
 import HydrantCheckingPanel from './HydrantCheckingPanel';
+import CrewAssignments from './CrewAssignments';
 
 // The three heaviest, rarely-open surfaces are split out of the initial
 // bundle so the first load parses/executes less JS on phones. They're warmed
@@ -1473,6 +1474,8 @@ export default function HydroScoutDashboard() {
         </section>
       )}
       {showGuidedTour && <FirstUseTour steps={tourSteps} onComplete={finishFirstUseGuide} />}
+
+      <CrewAssignments />
 
       <StationResponseControl fireIncident={fireIncident} firePins={sharedFires.pins} actionContainer={responseActionContainer}
         statusContainer={responseStatusContainer} onViewFireLocation={handleViewFireNotification} />
