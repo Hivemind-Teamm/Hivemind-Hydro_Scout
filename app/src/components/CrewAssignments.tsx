@@ -35,6 +35,10 @@ export default function CrewAssignments() {
   useEffect(() => {
     if (isStation || !user) return;
     void load().catch(() => {});
+    // Assignments are server-authorized records. A lightweight refresh keeps
+    // an already-open responder dashboard informed without requiring reload.
+    const timer = window.setInterval(() => { void load().catch(() => {}); }, 10_000);
+    return () => window.clearInterval(timer);
   }, [isStation, user]);
   const create = async () => {
     setBusy(true); setError(null);
