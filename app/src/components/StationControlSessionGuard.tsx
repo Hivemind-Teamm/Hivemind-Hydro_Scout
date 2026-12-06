@@ -59,6 +59,10 @@ export default function StationControlSessionGuard() {
     try {
       await resolveStationControlRequest(await user.getIdToken(), user.uid, requestId, action);
       setRequestId(null);
+      // The activity panel uses a server-polled feed. Tell it to refresh now
+      // so a rejected request cannot retain its takeover action while the
+      // next background poll is still pending.
+      window.dispatchEvent(new Event("hydroscout:station-session-request"));
     } catch (error) {
       console.error("Could not resolve station-session request:", error);
     } finally { setResolving(false); }

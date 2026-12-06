@@ -71,6 +71,7 @@ export default function StationNotificationPanels({ stationName, activityOpen, m
   const [now, setNow] = useState(() => Date.now());
   const [stationSearch, setStationSearch] = useState('');
   const [confirmingClear, setConfirmingClear] = useState(false);
+  const [resolvedStationRequests, setResolvedStationRequests] = useState<Record<string, 'approve' | 'reject'>>({});
   const [closeOverContent, setCloseOverContent] = useState(false);
   const panelScrollRef = useRef<HTMLDivElement>(null);
   const panelTouchY = useRef<number | null>(null);
@@ -137,6 +138,7 @@ export default function StationNotificationPanels({ stationName, activityOpen, m
     setError(null);
     try {
       await resolveStationControlRequest(await user.getIdToken(), user.uid, item.sessionRequestId, action);
+      setResolvedStationRequests(current => ({ ...current, [item.sessionRequestId!]: action }));
       readActivity(item);
       // The restricted station feed is server-polled. Refresh it immediately
       // so the resolved card loses its action buttons without waiting.
@@ -197,9 +199,11 @@ export default function StationNotificationPanels({ stationName, activityOpen, m
         {activityOpen ? visibleNotifications.map(item => {
           const stationSessionRequest = item.type === 'station-session-request';
           if (stationSessionRequest) {
-            const pending = item.sessionRequestStatus === 'pending';
+            const locallyResolved = item.sessionRequestId ? resolvedStationRequests[item.sessionRequestId] : undefined;
+            const requestStatus = locallyResolved === 'approve' ? 'approved' : locallyResolved === 'reject' ? 'rejected' : item.sessionRequestStatus;
+            const pending = requestStatus === 'pending';
             const activeRequest = pending && item.sessionRequestId === latestPendingSessionRequestId;
-            const expired = item.sessionRequestStatus === 'expired' || item.sessionRequestStatus === 'superseded' || (pending && !activeRequest);
+            const expired = requestStatus === 'expired' || requestStatus === 'superseded' || (pending && !activeRequest);
             const canResolve = activeRequest && accountType === 'station' && !!user;
             return <article key={stationNotificationCardKey(item)} style={{ borderLeftColor: notificationStyle(item.type).color }} className="border-l-[3px] px-4 py-3">
               <button type="button" onClick={() => openNotification(item)} aria-label="Open station login request details" className="block w-full text-left">
@@ -213,8 +217,8 @@ export default function StationNotificationPanels({ stationName, activityOpen, m
                 <button type="button" disabled={loading} onClick={() => void resolveStationRequest(item, 'approve')} className="station-takeover-button rounded-full px-3 py-1.5 text-[11px] font-bold text-white disabled:opacity-50">Allow Takeover</button>
               </div>}
               {expired && <p role="alert" className="mt-3 rounded-md bg-red-50 px-3 py-2 text-[11px] font-semibold text-red-600 dark:bg-red-950/35 dark:text-red-300">This station login request is no longer available.</p>}
-              {item.sessionRequestStatus === 'rejected' && <p className="mt-3 text-[11px] font-semibold text-neutral-500">Canceled</p>}
-              {item.sessionRequestStatus === 'approved' && <p className="mt-3 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">Takeover approved</p>}
+              {requestStatus === 'rejected' && <p className="mt-3 text-[11px] font-semibold text-neutral-500">Canceled</p>}
+              {requestStatus === 'approved' && <p className="mt-3 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">Takeover approved</p>}
             </article>;
           }
           const assignment = item.type === 'personal-station-assigned';
