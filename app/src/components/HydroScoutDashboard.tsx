@@ -170,7 +170,6 @@ export default function HydroScoutDashboard() {
   const lastRouteFetchRef = useRef<number>(0);
   const ROUTE_FETCH_INTERVAL_MS = 10_000;
 
-  const [lastSynced, setLastSynced] = useState<Date | null>(null);
   const [otwEdgePos, setOtwEdgePos] = useState<{ x: number; y: number; angle: number } | null>(null);
   const [deletedHydrant, setDeletedHydrant] = useState<{ id: string; name: string } | null>(null);
   const deletedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -232,7 +231,13 @@ export default function HydroScoutDashboard() {
   const canPinFire = role === 'authorized' || role === 'head' || role === 'admin';
   const fire = canPinFire && fireIncident ? { ...fireIncident, address: fireAddress?.key === `${fireIncident.id}:${fireIncident.lat}:${fireIncident.lng}` ? fireAddress.address : null } : null;
   const canEditFire = !!fireIncident && sharedFires.canEdit(fireIncident);
-  const { hydrants, loading, error } = useHydrants();
+  const {
+    hydrants,
+    loading,
+    error,
+    snapshotSource,
+    lastServerSnapshotAt,
+  } = useHydrants();
   const occupancy = useHydrantOccupancy();
 
   // Apply real-time claims only to fire-response planning.
@@ -338,13 +343,6 @@ export default function HydroScoutDashboard() {
     }, 2500);
     return () => clearTimeout(t);
   }, [mapReady]);
-
-  useEffect(() => {
-    // Stamp the sync time whenever the live hydrant feed delivers new data —
-    // this is inherently a reaction to an external subscription, not derivable.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (!loading) setLastSynced(new Date());
-  }, [loading, hydrants]);
 
   useEffect(() => {
     if (otwHydrant) {
@@ -1452,7 +1450,8 @@ export default function HydroScoutDashboard() {
         hasPendingReports={hasPendingReports}
         onTargetLocation={handleTargetLocation}
         loading={loading}
-        lastSynced={lastSynced}
+        lastSynced={lastServerSnapshotAt}
+        snapshotSource={snapshotSource}
         isOtw={!!otwHydrant}
         routeHazards={routeHazards}
         onSelectHazardHydrant={handleSelectHydrant}

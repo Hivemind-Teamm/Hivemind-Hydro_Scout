@@ -53,6 +53,8 @@ interface DashboardOverlayProps {
   onClearSearchPlace: () => void;
   loading?: boolean;
   lastSynced?: Date | null;
+  /** The hydrant list is retained by Firestore in IndexedDB when offline. */
+  snapshotSource?: 'server' | 'cache';
   isOtw?: boolean;
   routeHazards?: Hydrant[];
   onSelectHazardHydrant?: (h: Hydrant) => void;
@@ -96,6 +98,7 @@ function DashboardOverlay({
   onClearSearchPlace,
   loading = false,
   lastSynced = null,
+  snapshotSource = 'server',
   isOtw = false,
   routeHazards = [],
   onSelectHazardHydrant,
@@ -171,8 +174,13 @@ function DashboardOverlay({
   const roleLabel: Record<string, string> = { admin: 'Admin', head: 'Head Inspector', authorized: 'Authorized', general: 'General' };
   const displayRole = accountType === 'station' ? 'Station Account' : roleLabel[role ?? ''] ?? 'Guest';
 
+  const showingOfflineSnapshot = !loading && snapshotSource === 'cache';
   const syncedLabel = loading
     ? 'Syncing…'
+    : showingOfflineSnapshot
+      ? lastSynced
+        ? `Offline snapshot · ${lastSynced.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+        : 'Offline snapshot'
     : lastSynced
       ? `Synced · ${lastSynced.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`
       : 'Live · Synced';
@@ -354,7 +362,7 @@ function DashboardOverlay({
                   <div className="min-w-0 flex-1">
                     <p className="text-[10px] font-semibold uppercase tracking-wide text-neutral-400 dark:text-neutral-500">Data Feed</p>
                     <p className="flex items-center gap-1.5 text-sm font-bold text-neutral-700 dark:text-neutral-100">
-                      <span className={`h-2 w-2 rounded-full ${loading ? 'bg-amber-400' : 'bg-[#2fbf4f]'}`} />{syncedLabel}
+                      <span className={`h-2 w-2 rounded-full ${loading ? 'bg-amber-400' : showingOfflineSnapshot ? 'bg-[#fbbf24]' : 'bg-[#2fbf4f]'}`} />{syncedLabel}
                     </p>
                   </div>
                 </div>
@@ -472,7 +480,7 @@ function DashboardOverlay({
           <div className="flex flex-col justify-center border-r border-white/15 px-5">
             <span className="text-[9px] font-semibold uppercase tracking-[0.18em] text-white/45">Data Feed</span>
             <div className="mt-0.5 flex items-center gap-1.5">
-              <span className={`h-2 w-2 flex-shrink-0 rounded-full ${loading ? 'bg-amber-400' : 'bg-[#2fbf4f]'}`} />
+              <span className={`h-2 w-2 flex-shrink-0 rounded-full ${loading ? 'bg-amber-400' : showingOfflineSnapshot ? 'bg-[#fbbf24]' : 'bg-[#2fbf4f]'}`} />
               <span className="text-xs font-bold text-white">{syncedLabel}</span>
             </div>
           </div>

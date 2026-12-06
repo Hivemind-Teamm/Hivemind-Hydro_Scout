@@ -32,6 +32,10 @@ import {
 } from './hydrants';
 import { reportFromDoc, type Report } from './reports';
 import { logFirestoreLatency, logFirestoreError } from './qa-logging';
+import {
+  readHydrantOfflineSnapshotMeta,
+  saveHydrantOfflineSnapshotMeta,
+} from '@/lib/hydrant-offline-snapshot';
 
 /* ───────────────────────────── Hydrants ───────────────────────────── */
 
@@ -39,12 +43,20 @@ export interface HydrantsState {
   hydrants: Hydrant[];
   loading: boolean;
   error: string | null;
+  /** Whether the current list is a server-confirmed feed or Firestore's IndexedDB snapshot. */
+  snapshotSource: 'server' | 'cache';
+  /** Most recent time Firestore confirmed the retained snapshot with its server. */
+  lastServerSnapshotAt: Date | null;
 }
 
 export function useHydrants(): HydrantsState {
   const [hydrants, setHydrants] = useState<Hydrant[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [snapshotSource, setSnapshotSource] = useState<'server' | 'cache'>('cache');
+  const [lastServerSnapshotAt, setLastServerSnapshotAt] = useState<Date | null>(
+    () => readHydrantOfflineSnapshotMeta().serverConfirmedAt,
+  );
 
   useEffect(() => {
     const listenerStartedAtMs = Date.now();
@@ -55,8 +67,16 @@ export function useHydrants(): HydrantsState {
       { includeMetadataChanges: true },
       (snap) => {
         const receivedAtMs = Date.now();
+        const serverConfirmed = !snap.metadata.fromCache && !snap.metadata.hasPendingWrites;
+        setSnapshotSource(snap.metadata.fromCache ? 'cache' : 'server');
 
-        if (!snap.metadata.fromCache && !snap.metadata.hasPendingWrites) {
+        if (serverConfirmed) {
+          const confirmedAt = new Date(receivedAtMs);
+          saveHydrantOfflineSnapshotMeta(confirmedAt);
+          setLastServerSnapshotAt(confirmedAt);
+        }
+
+        if (serverConfirmed) {
           for (const change of snap.docChanges({ includeMetadataChanges: true })) {
             if (change.type !== 'modified' && change.type !== 'added') continue;
             if (change.doc.metadata.hasPendingWrites) continue;
@@ -90,7 +110,7 @@ export function useHydrants(): HydrantsState {
     return unsub;
   }, []);
 
-  return { hydrants, loading, error };
+  return { hydrants, loading, error, snapshotSource, lastServerSnapshotAt };
 }
 
 export interface EditHydrantInput {
