@@ -11,7 +11,7 @@ import { sortAccountDirectory, type AccountSort } from '@/lib/account-directory-
 // Opened as an overlay from the map dashboard. The button that opens it is
 // only rendered for admins; Firestore security rules are the real enforcement.
 
-import { useMemo, useRef, useState, type ComponentType, type DragEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentType, type DragEvent } from 'react';
 import { FiHome, FiMap, FiShield, FiTag, FiUploadCloud, FiUsers, FiX } from 'react-icons/fi';
 import { useAuth } from '@/lib/auth-context';
 import AvatarPlaceholder from './AvatarPlaceholder';
@@ -192,7 +192,7 @@ export default function AdminDashboard({ onBack }: { onBack: () => void }) {
         <main className="min-w-0 flex-1 overflow-y-auto p-3 md:p-6">
           <div className="mx-auto w-full max-w-6xl">
             {panel('builds', <BuildVersionLog adminNames={Object.fromEntries(users.map(account => [account.uid, account.displayName]))} />)}
-            {panel('stations', <StationsCard users={users} usersLoading={loading} usersError={error} />)}
+            {panel('stations', <><StationsCard users={users} usersLoading={loading} usersError={error} /><StationSessionsCard /></>)}
             {panel('aor', <StationAorCard hydrants={hydrants} />)}
             {panel('accounts', (
               <ManageUsersCard
@@ -373,6 +373,15 @@ function StationsCard({
       </div>
     </section>
   );
+}
+
+function StationSessionsCard() {
+  const [sessions, setSessions] = useState<{ uid: string; stationId: string; stationName: string; email: string; active: boolean }[]>([]);
+  const [error, setError] = useState<string | null>(null); const [busy, setBusy] = useState<string | null>(null);
+  const load = async () => { const res = await fetch('/api/admin/station-sessions', { credentials: 'same-origin', cache: 'no-store' }); const data = await res.json().catch(() => ({})); if (!res.ok) throw new Error(data.error || 'Could not load station sessions.'); setSessions(data.sessions ?? []); };
+  useEffect(() => { void load().catch(err => setError(err.message)); }, []);
+  const forceLogout = async (session: typeof sessions[number]) => { if (!confirm(`Force sign out ${session.stationName}?`)) return; setBusy(session.uid); setError(null); try { const res = await fetch('/api/admin/station-sessions', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uid: session.uid }) }); const data = await res.json().catch(() => ({})); if (!res.ok) throw new Error(data.error || 'Could not force sign out.'); await load(); } catch (err) { setError(err instanceof Error ? err.message : 'Could not force sign out.'); } finally { setBusy(null); } };
+  return <section className="mt-5 rounded-xl border border-neutral-200 bg-white p-4 shadow-sm dark:border-neutral-800 dark:bg-neutral-900"><h2 className="text-base font-extrabold text-neutral-800 dark:text-neutral-100">Station account sessions</h2><p className="mt-1 text-xs text-neutral-500">Temporary admin control. Active sessions can be forced to sign in again. Device location is not recorded for station accounts.</p>{error && <p role="alert" className="mt-3 text-xs text-red-600">{error}</p>}<div className="mt-3 divide-y rounded-lg border dark:border-neutral-800">{sessions.map(session => <div key={session.uid} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm"><div><b>{session.stationName}</b><p className="text-xs text-neutral-500">{session.stationId} · {session.email || 'Station account'}</p><p className={session.active ? 'text-xs font-semibold text-emerald-600' : 'text-xs text-neutral-400'}>{session.active ? 'Logged in' : 'Not logged in'}</p></div>{session.active && <button disabled={busy === session.uid} onClick={() => void forceLogout(session)} className="rounded-lg bg-[#e0353b] px-3 py-2 text-xs font-bold text-white disabled:opacity-60">{busy === session.uid ? 'Signing out…' : 'Force logout'}</button>}</div>)}{!sessions.length && <p className="p-3 text-xs text-neutral-500">No station accounts found.</p>}</div></section>;
 }
 
 /* �?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�? Manage Users card �?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�? */
