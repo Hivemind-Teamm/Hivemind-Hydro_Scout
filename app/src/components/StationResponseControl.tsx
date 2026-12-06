@@ -102,7 +102,7 @@ export default function StationResponseControl({ fireIncident, firePins, actionC
   const isPersonalAdmin = isGlobalAdmin && accountType === 'person';
   const assignedStation = stations.find(item => item.id === stationId);
   const canRespond = !!user && (isPersonalAdmin || (accountType === 'person' && !!stationId && stationMembershipStatus === 'approved'));
-  const canViewRoster = isGlobalAdmin || (role === 'head' && !!stationId);
+  const canViewRoster = isGlobalAdmin || (role === 'head' && !!stationId) || (accountType === 'station' && !!stationId);
   const canApprove = role === 'head' && !!stationId && accountType !== 'station';
   const [activeResponses, setActiveResponses] = useState<ResponseRecord[]>([]);
   const activeResponseStationId = activeResponses[0]?.stationId ?? null;

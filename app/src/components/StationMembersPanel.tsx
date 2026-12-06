@@ -11,19 +11,22 @@ import { lastLoggedInLabel } from '@/lib/account-login-status';
 import { useLoginClock } from '@/lib/use-login-clock';
 import { useIsMobile } from '@/lib/use-media-query';
 import UserProfileModal, { type ViewingUser } from './UserProfileModal';
+import { CrewAssignmentsPanel } from './CrewAssignments';
 
 export default function StationMembersPanel({ stationId, stationName, respondingUids, responsesReady, onClose, allStations = false }: {
   stationId?: string | null; stationName?: string; respondingUids: Set<string>; responsesReady: boolean; onClose: () => void; allStations?: boolean;
 }) {
-  const { user, role } = useAuth();
+  const { user, role, accountType } = useAuth();
   const isGlobalAdmin = role === 'admin' && allStations;
-  const allowed = !!user && (isGlobalAdmin || (role === 'head' && !!stationId));
+  const canManageCrews = accountType === 'station' && !!stationId;
+  const allowed = !!user && (isGlobalAdmin || (role === 'head' && !!stationId) || canManageCrews);
   const scope = allowed ? `${user.uid}:${isGlobalAdmin ? 'all-stations' : stationId}` : null;
   const now = useLoginClock();
   const [state, setState] = useState<{ scope: string | null; members: StationMember[]; loading: boolean; error: string | null }>({ scope: null, members: [], loading: true, error: null });
   const [presence, setPresence] = useState<{ scope: string | null; records: PresenceRecord[]; receivedAt: number }>({ scope: null, records: [], receivedAt: 0 });
   const [search, setSearch] = useState('');
   const [profile, setProfile] = useState<ViewingUser | null>(null);
+  const [tab, setTab] = useState<'members' | 'crews'>('members');
   const isMobile = useIsMobile();
   const [closeOverContent, setCloseOverContent] = useState(false);
   const panelScrollRef = useRef<HTMLDivElement>(null);
@@ -81,6 +84,11 @@ export default function StationMembersPanel({ stationId, stationName, responding
           <p className="mt-0.5 text-[11px] text-white/75">{isGlobalAdmin ? 'All stations' : `${stationName ?? stationId} · ${stationId}`}</p></div>
         {!isMobile && <button type="button" onClick={onClose} aria-label="Close station members" className="absolute right-3 top-2 z-20 rounded p-2 text-white/80 hover:bg-white/15 hover:text-white"><FiX /></button>}
       </header>
+      {canManageCrews && <div className="flex border-b border-neutral-100 px-4 pt-2 dark:border-neutral-800">
+        <button type="button" onClick={() => setTab('members')} className={`border-b-2 px-3 py-2 text-xs font-bold ${tab === 'members' ? 'border-[#e0353b] text-[#e0353b]' : 'border-transparent text-neutral-400'}`}>Members</button>
+        <button type="button" onClick={() => setTab('crews')} className={`border-b-2 px-3 py-2 text-xs font-bold ${tab === 'crews' ? 'border-[#e0353b] text-[#e0353b]' : 'border-transparent text-neutral-400'}`}>Crews</button>
+      </div>}
+      {tab === 'crews' && canManageCrews ? <div className={isMobile ? '' : 'min-h-0 flex-1 overflow-y-auto'}><CrewAssignmentsPanel /></div> : <>
       <div className="space-y-2 border-b border-neutral-100 px-4 py-3 dark:border-neutral-800">
         <p className="text-[11px] text-neutral-500">{members.length} members · {members.filter(member => online(member.uid)).length} active now · {responsesReady ? `${members.filter(member => respondingUids.has(member.uid)).length} responding` : 'Response status unavailable'}</p>
         <input type="search" value={search} onChange={event => setSearch(event.target.value)} aria-label="Search station members" placeholder={isGlobalAdmin ? 'Search name, role, or station' : 'Search name or role'} className="w-full rounded-lg border border-neutral-200 bg-transparent px-3 py-2 text-xs text-neutral-800 outline-none focus:border-[#e0353b] dark:border-neutral-700 dark:text-neutral-100" />
@@ -104,6 +112,7 @@ export default function StationMembersPanel({ stationId, stationName, responding
         {state.scope === scope && !state.loading && !state.error && !visible.length && <p className="px-4 py-6 text-center text-xs text-neutral-400">{members.length ? 'No matching members.' : 'No assigned members yet.'}</p>}
       </div>
       <p className="border-t border-neutral-100 px-4 py-2 text-[10px] text-neutral-400 dark:border-neutral-800">{isGlobalAdmin ? 'All assigned station members are shown. Select a member to view their profile.' : 'Pending requests stay in Member Approvals. Select a member to view their profile.'}</p>
+      </>}
       </div>
     </section>
     {liveProfile && <UserProfileModal user={{ ...profile!, name: liveProfile.name, role: liveProfile.role, status: liveProfile.membership, lastLoginAt: liveProfile.lastLoginAt }} onClose={() => setProfile(null)} />}
