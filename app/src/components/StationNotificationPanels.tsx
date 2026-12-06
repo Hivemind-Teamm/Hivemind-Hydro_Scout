@@ -11,7 +11,7 @@ import { notificationStyle } from '@/lib/notification-style';
 import NotificationCountBadge from './NotificationCountBadge';
 import { accountLoginStatus } from '@/lib/account-login-status';
 import { useAuth } from '@/lib/auth-context';
-import { resolveStationControlRequest } from '@/lib/station-control-session';
+import { getStationControlStatus, resolveStationControlRequest } from '@/lib/station-control-session';
 import { useIsMobile } from '@/lib/use-media-query';
 
 function time(value?: { toDate?: () => Date } | null) {
@@ -72,6 +72,7 @@ export default function StationNotificationPanels({ stationName, activityOpen, m
   const [stationSearch, setStationSearch] = useState('');
   const [confirmingClear, setConfirmingClear] = useState(false);
   const [resolvedStationRequests, setResolvedStationRequests] = useState<Record<string, 'approve' | 'reject'>>({});
+  const [controllerRequestId, setControllerRequestId] = useState<string | null>(null);
   const [closeOverContent, setCloseOverContent] = useState(false);
   const panelScrollRef = useRef<HTMLDivElement>(null);
   const panelTouchY = useRef<number | null>(null);
@@ -86,12 +87,26 @@ export default function StationNotificationPanels({ stationName, activityOpen, m
     if (!isGlobalAdmin || !term) return notifications;
     return notifications.filter(item => `${item.stationName ?? ''} ${item.stationId ?? ''}`.toLowerCase().includes(term));
   }, [isGlobalAdmin, notifications, stationSearch]);
-  // The server closes older requests when a new device asks to take over.
-  // This client-side guard also prevents cached/late feed entries from ever
-  // showing a second actionable takeover button.
-  const latestPendingSessionRequestId = useMemo(() => notifications
-    .filter(item => item.type === 'station-session-request' && item.sessionRequestStatus === 'pending' && typeof item.sessionRequestId === 'string')
-    .sort((left, right) => (right.createdAt?.toDate?.().getTime() ?? 0) - (left.createdAt?.toDate?.().getTime() ?? 0))[0]?.sessionRequestId ?? null, [notifications]);
+  // A notification can outlive the browser session it was addressed to. Only
+  // the server can confirm that this browser still controls the station and
+  // which request it may resolve; never show takeover controls from a stale
+  // feed card alone.
+  useEffect(() => {
+    if (accountType !== 'station' || !user) { setControllerRequestId(null); return; }
+    let disposed = false;
+    const refresh = async () => {
+      try {
+        const status = await getStationControlStatus(await user.getIdToken(), user.uid);
+        if (!disposed) setControllerRequestId(status.state === 'active' ? status.requestId : null);
+      } catch {
+        if (!disposed) setControllerRequestId(null);
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(() => { void refresh(); }, 2_000);
+    window.addEventListener('hydroscout:station-session-request', refresh);
+    return () => { disposed = true; window.clearInterval(timer); window.removeEventListener('hydroscout:station-session-request', refresh); };
+  }, [accountType, user]);
   const hasActiveResponse = notifications.some(item => item.response?.status === 'active' || (item.responseGroup?.activeCount ?? 0) > 0);
   const hasActiveFire = notifications.some(item => item.type === 'fire-pinned');
   const opening = useRef(false);
@@ -139,6 +154,7 @@ export default function StationNotificationPanels({ stationName, activityOpen, m
     try {
       await resolveStationControlRequest(await user.getIdToken(), user.uid, item.sessionRequestId, action);
       setResolvedStationRequests(current => ({ ...current, [item.sessionRequestId!]: action }));
+      setControllerRequestId(null);
       readActivity(item);
       // The restricted station feed is server-polled. Refresh it immediately
       // so the resolved card loses its action buttons without waiting.
@@ -202,7 +218,7 @@ export default function StationNotificationPanels({ stationName, activityOpen, m
             const locallyResolved = item.sessionRequestId ? resolvedStationRequests[item.sessionRequestId] : undefined;
             const requestStatus = locallyResolved === 'approve' ? 'approved' : locallyResolved === 'reject' ? 'rejected' : item.sessionRequestStatus;
             const pending = requestStatus === 'pending';
-            const activeRequest = pending && item.sessionRequestId === latestPendingSessionRequestId;
+            const activeRequest = pending && item.sessionRequestId === controllerRequestId;
             const expired = requestStatus === 'expired' || requestStatus === 'superseded' || (pending && !activeRequest);
             const canResolve = activeRequest && accountType === 'station' && !!user;
             return <article key={stationNotificationCardKey(item)} style={{ borderLeftColor: notificationStyle(item.type).color }} className="border-l-[3px] px-4 py-3">
