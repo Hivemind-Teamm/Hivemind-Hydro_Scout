@@ -75,14 +75,28 @@ export async function POST(req: NextRequest) {
     if (body.action === 'create') {
       if (account.profile.accountType !== 'station') return reply({ error: 'Only the station account can create crews.' }, 403);
       const crewName = clean(body.crewName, 80);
+      if (!crewName) return reply({ error: 'Enter a crew name.' }, 400);
+      const crewId = crypto.randomUUID();
+      await account.db.doc(`crews/${crewId}`).set({ crewName, stationId, open: true, createdAt: FieldValue.serverTimestamp(), createdByUid: account.uid, createdByName: clean(account.profile.displayName, 120) || stationId });
+      return reply({ ok: true, crewId }, 201);
+    }
+    if (body.action === 'assign') {
+      if (account.profile.accountType !== 'station') return reply({ error: 'Only the station account can assign crew work.' }, 403);
+      const crewId = clean(body.crewId, 36);
       const task = clean(body.task, 300);
       const id = clean(body.hydrantId, 16);
-      if (!crewName || !task || !hydrantId.test(id)) return reply({ error: 'Enter a crew name, task, and hydrant.' }, 400);
-      const hydrant = await account.db.doc(`hydrants/${id}`).get();
-      if (!hydrant.exists) return reply({ error: 'Hydrant not found.' }, 404);
-      const crewId = crypto.randomUUID();
-      await account.db.doc(`crews/${crewId}`).set({ crewName, task, hydrantId: id, hydrantName: clean(hydrant.data()?.name, 160) || id, stationId, open: true, createdAt: FieldValue.serverTimestamp(), createdByUid: account.uid, createdByName: clean(account.profile.displayName, 120) || stationId });
-      return reply({ ok: true, crewId }, 201);
+      if (!uuid.test(crewId) || !task) return reply({ error: 'Enter a task for this crew.' }, 400);
+      const crew = await account.db.doc(`crews/${crewId}`).get();
+      if (!crew.exists || crew.data()?.stationId !== stationId) return reply({ error: 'Crew not found.' }, 404);
+      let hydrantName: string | null = null;
+      if (id) {
+        if (!hydrantId.test(id)) return reply({ error: 'Use a valid hydrant ID, or leave it blank.' }, 400);
+        const hydrant = await account.db.doc(`hydrants/${id}`).get();
+        if (!hydrant.exists) return reply({ error: 'Hydrant not found.' }, 404);
+        hydrantName = clean(hydrant.data()?.name, 160) || id;
+      }
+      await crew.ref.update({ task, hydrantId: id || null, hydrantName, assignedAt: FieldValue.serverTimestamp(), assignedByUid: account.uid });
+      return reply({ ok: true });
     }
     if (body.action === 'join') {
       const crewId = clean(body.crewId, 36);
@@ -94,7 +108,7 @@ export async function POST(req: NextRequest) {
       const existing = await account.db.collection('crewAssignments').where('recipientUid', '==', account.uid).get();
       if (existing.docs.some(item => item.data().responseId === response.id)) return reply({ error: 'You have already joined a crew for this response.' }, 409);
       const data = crew.data()!;
-      await account.db.doc(`crewAssignments/${crypto.randomUUID()}`).set({ crewId, crewName: data.crewName, task: data.task, hydrantId: data.hydrantId, hydrantName: data.hydrantName, stationId, responseId: response.id, recipientUid: account.uid, recipientName: clean(account.profile.displayName, 120) || 'Responder', status: 'joined', joinedAt: FieldValue.serverTimestamp() });
+      await account.db.doc(`crewAssignments/${crypto.randomUUID()}`).set({ crewId, crewName: data.crewName, stationId, responseId: response.id, recipientUid: account.uid, recipientName: clean(account.profile.displayName, 120) || 'Responder', status: 'joined', joinedAt: FieldValue.serverTimestamp() });
       return reply({ ok: true }, 201);
     }
     return reply({ error: 'Invalid request.' }, 400);
