@@ -37,6 +37,7 @@ export async function POST(request: NextRequest) {
     const control = firestore.doc(`stationControlSessions/${decoded.uid}`);
     const sessionRequest = control.collection("requests").doc(body.sessionId);
     const notification = firestore.doc(`stations/${stationId}/notifications/station-session-request-${body.sessionId}`);
+    let priorOutcome: "rejected" | "approved" | "expired" | null = null;
     await firestore.runTransaction(async transaction => {
       const current = await transaction.get(control);
       const activeSessionId = current.data()?.activeSessionId;
@@ -44,6 +45,14 @@ export async function POST(request: NextRequest) {
       const pendingRequests = await transaction.get(control.collection("requests").where("status", "==", "pending"));
       const existing = await transaction.get(sessionRequest);
       if (existing.exists && existing.data()?.status === "pending") return;
+      // A cancel is a decision for this browser session, not merely a visual
+      // dismissal. Do not let an auth refresh immediately turn the same
+      // rejected request back into a pending takeover prompt.
+      if (existing.exists && ["rejected", "approved", "expired", "superseded"].includes(String(existing.data()?.status))) {
+        const status = String(existing.data()?.status);
+        priorOutcome = status === "rejected" ? "rejected" : status === "approved" ? "approved" : "expired";
+        return;
+      }
       for (const previous of pendingRequests.docs) {
         const previousData = previous.data();
         if (previous.id === body.sessionId || previousData.requestedForSessionId !== activeSessionId) continue;
@@ -75,6 +84,10 @@ export async function POST(request: NextRequest) {
         createdAt: FieldValue.serverTimestamp(),
       });
     });
+    if (priorOutcome) {
+      const error = priorOutcome === "rejected" ? "This station login request was canceled." : "This station login request is no longer available.";
+      return NextResponse.json({ ok: false, error }, { status: 409 });
+    }
     return NextResponse.json({ ok: true });
   } catch (error) {
     if (isTokenRejection(error)) return NextResponse.json({ ok: false, error: "Session verification failed." }, { status: 401 });
